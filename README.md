@@ -36,7 +36,7 @@ settings), and grant the notification permission on Android 13+.
 
 1. Run DeadParrot with web control bound to a reachable address and set `DEADPARROT_WEB_TOKEN`
    (see the web interface docs; the service refuses to bind remotely without a token).
-2. Enter the address (e.g. `192.168.1.50:8765`) and token in *Service Connection*. Plain HTTP is allowed
+2. Enter the address of the remote server (e.g. `192.168.1.88:8765`) and token in *Service Connection*. Plain HTTP is allowed
    because the service speaks HTTP on the local network — use a trusted network or VPN.
 
 ## Build
