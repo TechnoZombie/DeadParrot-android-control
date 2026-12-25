@@ -1,6 +1,7 @@
 package tz.deadparrot.control
 
 import android.content.Context
+import android.net.Uri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 enum class Connection { IDLE, CONNECTING, ONLINE, OFFLINE }
 
@@ -24,6 +26,10 @@ data class UiState(
     val level: Int = 0,
     val logs: List<String> = emptyList(),
     val options: Options = Options(),
+    val settingsOpen: Boolean = false,
+    val settingsLoading: Boolean = false,
+    val settingsSaving: Boolean = false,
+    val settingsDraft: Options? = null,
     val devices: Devices? = null,
     val formats: List<String> = emptyList(),
     val selectedInput: String = "",
@@ -60,6 +66,7 @@ object Repository {
     private var pendingHostVolume: Int? = null
     private var savingHostVolume = false
     private var initialized = false
+    private val settingsRequest = AtomicInteger()
 
     fun init(context: Context) {
         if (initialized) return
@@ -112,6 +119,7 @@ object Repository {
     // ---- connection settings ---------------------------------------------------------------
 
     fun saveConnection(url: String, token: String) {
+        settingsRequest.incrementAndGet()
         prefs.serverUrl = url.trim()
         prefs.token = token
         _state.update { UiState(serviceRunning = it.serviceRunning, connection = Connection.CONNECTING) }
@@ -222,11 +230,11 @@ object Repository {
         try {
             val api = api()
             val options = api.options()
+            _state.update { it.copy(options = options) }
             val devices = api.devices()
             val formats = api.audioFormats(devices.selectedInput.orEmpty(), devices.selectedOutput.orEmpty())
             _state.update {
                 it.copy(
-                    options = options,
                     devices = devices,
                     formats = formats,
                     selectedInput = devices.selectedInput.orEmpty(),
@@ -316,6 +324,64 @@ object Repository {
         val options = _state.value.options
         act("options", "Options saved. Mode changes take effect after restarting the repeater.") {
             it.saveOptions(options)
+            val saved = it.options()
+            _state.update { state -> state.copy(options = saved) }
+        }
+    }
+
+    fun openSettings() {
+        val request = settingsRequest.incrementAndGet()
+        _state.update { it.copy(settingsOpen = true, settingsLoading = true, settingsDraft = null, messages = it.messages - "settings") }
+        scope.launch {
+            try {
+                val options = api().options()
+                if (settingsRequest.get() == request) {
+                    _state.update { it.copy(options = options, settingsDraft = options) }
+                }
+            } catch (e: Exception) {
+                if (settingsRequest.get() == request) {
+                    setMessage("settings", e.message ?: "Could not load settings.", error = true)
+                }
+            } finally {
+                if (settingsRequest.get() == request) _state.update { it.copy(settingsLoading = false) }
+            }
+        }
+    }
+
+    fun closeSettings() {
+        if (!_state.value.settingsSaving) {
+            settingsRequest.incrementAndGet()
+            _state.update { it.copy(settingsOpen = false) }
+        }
+    }
+
+    fun setSettingsDraft(options: Options) = _state.update { it.copy(settingsDraft = options) }
+
+    fun saveSettings(markerUri: Uri?, useBundledMarker: Boolean) {
+        val draft = _state.value.settingsDraft ?: return
+        if (_state.value.settingsSaving) return
+        _state.update { it.copy(settingsSaving = true, messages = it.messages - "settings") }
+        scope.launch {
+            try {
+                val marker = when {
+                    markerUri != null -> {
+                        appContext.contentResolver.openInputStream(markerUri)?.use { input ->
+                            ApiClient.encodeMarkerAudio(input)
+                        } ?: throw ApiException("Could not open marker WAV.")
+                    }
+                    useBundledMarker -> ""
+                    else -> null
+                }
+                val client = api()
+                client.saveSettings(draft, marker)
+                val saved = client.options()
+                _state.update { it.copy(options = saved, settingsOpen = false) }
+                setMessage("options", "Settings saved.", clearAfterMs = 4000)
+            } catch (e: Exception) {
+                setMessage("settings", e.message ?: "Could not save settings.", error = true)
+            } finally {
+                _state.update { it.copy(settingsSaving = false) }
+            }
         }
     }
 

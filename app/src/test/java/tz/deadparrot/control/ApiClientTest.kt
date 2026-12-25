@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayInputStream
 
 class ApiClientTest {
     private lateinit var server: MockWebServer
@@ -78,13 +79,85 @@ class ApiClientTest {
     }
 
     @Test
-    fun saveOptionsSendsAllSevenFlags() {
+    fun saveOptionsOnlyChangesOperationModes() {
         server.enqueue(json("""{"saved":true}"""))
         api.saveOptions(Options(spyMode = true))
         val form = server.takeRequest().body.readUtf8().split("&").associate { it.substringBefore("=") to it.substringAfter("=") }
-        assertEquals(7, form.size)
+        assertEquals(3, form.size)
         assertEquals("true", form["spyMode"])
         assertFalse(form["markerMode"].toBoolean())
+    }
+
+    @Test
+    fun settingsParseAndSaveTheCurrentWebFields() {
+        server.enqueue(json("""{
+            "spyMode":true,"markerMode":false,"keepRecordings":true,"printSettings":true,
+            "darkMode":false,"openOSRecordingSettings":false,"easterEgg":false,
+            "soundDetectionSensitivity":5000,"silenceThreshold":500,"silenceDurationMs":1500,
+            "maxRecordingTimeMs":180000,"markerTime":300000,"playMarker":true,
+            "customMarker":true,"recordingDestination":"Desktop",
+            "defaults":{"markerTime":300000,"playMarker":false}
+        }"""))
+        val settings = api.options()
+        server.takeRequest()
+        assertEquals("Desktop", settings.recordingDestination)
+        assertTrue(settings.customMarker)
+        assertEquals("300000", settings.defaults["markerTime"])
+
+        server.enqueue(json("""{"saved":true}"""))
+        api.saveSettings(settings.copy(silenceThreshold = "34"), "AQID")
+        val form = server.takeRequest().body.readUtf8().split("&")
+            .associate { it.substringBefore("=") to it.substringAfter("=") }
+        assertEquals("34", form["silenceThreshold"])
+        assertEquals("AQID", form["markerAudio"])
+        assertEquals("true", form["playMarker"])
+        assertFalse(form.containsKey("spyMode"))
+
+        server.enqueue(json("""{"saved":true}"""))
+        api.saveSettings(settings, "")
+        assertTrue(server.takeRequest().body.readUtf8().contains("markerAudio="))
+        server.enqueue(json("""{"saved":true}"""))
+        api.saveSettings(settings)
+        assertFalse(server.takeRequest().body.readUtf8().contains("markerAudio="))
+    }
+
+    @Test
+    fun settingsRejectInvalidNumbersBeforeSending() {
+        val valid = Options(
+            soundDetectionSensitivity = "0", silenceThreshold = "32768", silenceDurationMs = "1",
+            maxRecordingTimeMs = "2147483647", markerTime = "1",
+        )
+        assertEquals("32768", valid.settingsForm()["silenceThreshold"])
+        for (invalid in listOf(
+            valid.copy(soundDetectionSensitivity = "32768"),
+            valid.copy(silenceThreshold = "-1"),
+            valid.copy(silenceDurationMs = "0"),
+            valid.copy(maxRecordingTimeMs = "2147483648"),
+            valid.copy(markerTime = ""),
+        )) {
+            assertThrows(ApiException::class.java) { api.saveSettings(invalid) }
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun markerUploadUsesUrlSafeEncodingAndEnforcesSizeLimit() {
+        assertEquals("-_8", ApiClient.encodeMarkerAudio(ByteArrayInputStream(byteArrayOf(0xfb.toByte(), 0xff.toByte()))))
+        assertThrows(ApiException::class.java) { ApiClient.encodeMarkerAudio(ByteArrayInputStream(byteArrayOf())) }
+        assertTrue(ApiClient.encodeMarkerAudio(ByteArrayInputStream(ByteArray(10 * 1024 * 1024))).isNotEmpty())
+        assertThrows(ApiException::class.java) {
+            ApiClient.encodeMarkerAudio(ByteArrayInputStream(ByteArray(10 * 1024 * 1024 + 1)))
+        }
+    }
+
+    @Test
+    fun monitoringDoesNotDependOnRepeaterMode() {
+        val monitorOnly = ApiClient.parseStatus(org.json.JSONObject(
+            """{"state":"RUNNING","active":true,"liveMonitorEnabled":true,"repeaterEnabled":false}""",
+        ))
+        assertTrue(monitorOnly.monitoring)
+        assertFalse(monitorOnly.copy(liveMonitorEnabled = false).monitoring)
+        assertFalse(monitorOnly.copy(active = false).monitoring)
     }
 
     @Test
