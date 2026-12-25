@@ -1,5 +1,8 @@
 package tz.deadparrot.control
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -51,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 
 /** Palette copied from the web control panel's stylesheet. */
 private class Palette(
@@ -122,6 +126,7 @@ fun ControlApp(
             }
             Footer(p, stateLabel, status)
         }
+        if (state.settingsOpen) SettingsDialog(p, state)
     }
 }
 
@@ -372,30 +377,81 @@ private fun BackgroundPanel(
 @Composable
 private fun OptionsPanel(p: Palette, state: UiState, online: Boolean) {
     val o = state.options
-    Panel(p, "Options", "Saved to deadparrot.settings") {
+    Panel(p, "Operation Modes", "Saved to deadparrot.settings") {
         LabeledCheck(p, "Spy Mode", o.spyMode, online) { Repository.setOptions(o.copy(spyMode = it)) }
         LabeledCheck(p, "Marker Mode", o.markerMode, online) { Repository.setOptions(o.copy(markerMode = it)) }
         LabeledCheck(p, "Keep Recordings", o.keepRecordings, online) { Repository.setOptions(o.copy(keepRecordings = it)) }
-        LabeledCheck(p, "Print Settings on Start", o.printSettings, online) { Repository.setOptions(o.copy(printSettings = it)) }
-        LabeledCheck(p, "Dark Mode", o.darkMode, online) { Repository.setOptions(o.copy(darkMode = it)) }
-        LabeledCheck(p, "Open Recording Settings on Start", o.openOSRecordingSettings, online) {
-            Repository.setOptions(o.copy(openOSRecordingSettings = it))
-        }
-        LabeledCheck(p, "Easter Egg", o.easterEgg, online) { Repository.setOptions(o.copy(easterEgg = it)) }
         SmallButton(p, "Save Options", online) { Repository.saveOptions() }
+        SmallButton(p, "Settings", online) { Repository.openSettings() }
         Msg(p, state.messages["options"], "Mode changes take effect after restarting the repeater.")
     }
-    Panel(p, "Recording Destination", "Configured on service computer") {
-        Text(
-            "Recordings are saved using the service's configured destination. Use the desktop application " +
-                "to choose a custom folder or open the recordings folder.",
-            color = p.muted, fontSize = 12.sp,
-        )
-        Text(
-            "The selected Java Sound devices belong to the computer running DeadParrot.",
-            color = p.muted, fontSize = 12.sp,
-        )
+}
+
+@Composable
+private fun SettingsDialog(p: Palette, state: UiState) {
+    var markerUri by remember { mutableStateOf<Uri?>(null) }
+    var bundled by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            markerUri = uri
+            bundled = false
+        }
     }
+    Dialog(onDismissRequest = { Repository.closeSettings() }) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(p.panel)
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Settings", color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            val draft = state.settingsDraft
+            if (state.settingsLoading) Text("Loading settings…", color = p.muted)
+            if (draft != null) {
+                val enabled = !state.settingsSaving
+                Text("Recording destination: ${draft.recordingDestination}", color = p.text)
+                Text("Choose or open a recording directory in the desktop application on the service computer.", color = p.muted, fontSize = 12.sp)
+                Text("General settings", color = p.text, fontWeight = FontWeight.Bold)
+                LabeledCheck(p, "Print Settings on Start${defaultSuffix(draft, "printSettings")}", draft.printSettings, enabled) { Repository.setSettingsDraft(draft.copy(printSettings = it)) }
+                LabeledCheck(p, "Dark Mode${defaultSuffix(draft, "darkMode")}", draft.darkMode, enabled) { Repository.setSettingsDraft(draft.copy(darkMode = it)) }
+                LabeledCheck(p, "Easter Egg${defaultSuffix(draft, "easterEgg")}", draft.easterEgg, enabled) { Repository.setSettingsDraft(draft.copy(easterEgg = it)) }
+                LabeledCheck(p, "Open Recording Settings on Start${defaultSuffix(draft, "openOSRecordingSettings")}", draft.openOSRecordingSettings, enabled) { Repository.setSettingsDraft(draft.copy(openOSRecordingSettings = it)) }
+                SettingsNumber(p, "Sound detection threshold (0–32767)", draft.soundDetectionSensitivity, draft, "soundDetectionSensitivity", enabled) { Repository.setSettingsDraft(draft.copy(soundDetectionSensitivity = it)) }
+                Text("Higher values are less sensitive.", color = p.muted, fontSize = 12.sp)
+                SettingsNumber(p, "Silence threshold (0–32768)", draft.silenceThreshold, draft, "silenceThreshold", enabled) { Repository.setSettingsDraft(draft.copy(silenceThreshold = it)) }
+                Text("Input sample scale: 8-bit 0–128; 16-bit 0–32768.", color = p.muted, fontSize = 12.sp)
+                SettingsNumber(p, "Silence duration (ms)", draft.silenceDurationMs, draft, "silenceDurationMs", enabled) { Repository.setSettingsDraft(draft.copy(silenceDurationMs = it)) }
+                SettingsNumber(p, "Maximum recording duration (ms)", draft.maxRecordingTimeMs, draft, "maxRecordingTimeMs", enabled) { Repository.setSettingsDraft(draft.copy(maxRecordingTimeMs = it)) }
+                SettingsNumber(p, "Marker interval (ms)", draft.markerTime, draft, "markerTime", enabled) { Repository.setSettingsDraft(draft.copy(markerTime = it)) }
+                LabeledCheck(p, "Preload marker audio${defaultSuffix(draft, "playMarker")}", draft.playMarker, enabled) { Repository.setSettingsDraft(draft.copy(playMarker = it)) }
+                Text("Marker audio: ${if (markerUri != null) "Selected WAV" else if (bundled || !draft.customMarker) "Bundled sound" else "Custom sound"}", color = p.text)
+                SmallButton(p, "Choose PCM WAV (max 10 MiB)", enabled) { picker.launch(arrayOf("audio/wav", "audio/x-wav", "audio/*")) }
+                LabeledCheck(p, "Use bundled marker sound", bundled, enabled) {
+                    bundled = it
+                    if (it) markerUri = null
+                }
+                Text("Preload does not enable playback; marker audio changes apply when audio restarts.", color = p.muted, fontSize = 12.sp)
+                SmallButton(p, if (state.settingsSaving) "Saving…" else "Save", enabled) { Repository.saveSettings(markerUri, bundled) }
+            }
+            Msg(p, state.messages["settings"])
+            SmallButton(p, "Cancel", !state.settingsSaving) { Repository.closeSettings() }
+        }
+    }
+}
+
+private fun defaultSuffix(options: Options, key: String): String =
+    options.defaults[key]?.let { " (default: $it)" } ?: ""
+
+@Composable
+private fun SettingsNumber(
+    p: Palette, label: String, value: String, options: Options, key: String, enabled: Boolean, onChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, enabled = enabled, singleLine = true,
+        label = { Text(label) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    val default = options.defaults[key]
+    if (default != null) Text("Default: $default", color = p.muted, fontSize = 12.sp)
 }
 
 @Composable

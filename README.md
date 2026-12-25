@@ -12,7 +12,8 @@ Everything in the web UI, in a phone layout:
 - START / STOP the repeater, live status (STOPPED / STARTING / RUNNING / STOPPING / FAILED)
 - MONITOR toggle, Host/Remote audio switch, host or remote volume, input level meter
 - **Remote audio**: plays the service's live monitor stream on the phone (`/api/audio/live`)
-- Options (Spy, Marker, Keep Recordings, Print Settings, Dark Mode, Open Recording Settings, Easter Egg)
+- Operation modes and settings, including detection thresholds, recording limits, marker interval and preload
+- Upload a PCM WAV marker (up to 10 MiB) or restore the bundled marker; view the host recording destination
 - Audio device and format selection, audio probe, open playback/recording settings on the host
 - Live console output with clear
 - Connection settings (address + bearer token)
@@ -38,6 +39,9 @@ settings), and grant the notification permission on Android 13+.
    (see the web interface docs; the service refuses to bind remotely without a token).
 2. Enter the address of the remote server (e.g. `192.168.1.88:8765`) and token in *Service Connection*. Plain HTTP is allowed
    because the service speaks HTTP on the local network — use a trusted network or VPN.
+
+The service validates marker WAV files; changes to marker audio apply when audio restarts. Recording
+directories must be chosen or opened in the desktop application on the service computer.
 
 ## Build
 
