@@ -24,12 +24,18 @@ data class Status(
     val hostMonitorVolume: Int = 100,
     val repeaterEnabled: Boolean = false,
     val recordingEnabled: Boolean = false,
+    val recording: Boolean = false,
     val listening: Boolean = false,
     val error: String? = null,
 ) {
     val transitioning get() = state == "STARTING" || state == "STOPPING"
     val failed get() = state == "FAILED"
-    val monitoring get() = active && liveMonitorEnabled
+    val monitoring get() = active && !failed && liveMonitorEnabled
+    val recordingStatus get() = when {
+        !active || failed || !recordingEnabled -> "Off"
+        recording -> "Recording"
+        else -> "Idle"
+    }
 }
 
 data class Devices(
@@ -235,6 +241,7 @@ class ApiClient(baseUrl: String, private val token: String) {
             hostMonitorVolume = json.optInt("hostMonitorVolume", 100),
             repeaterEnabled = json.optBoolean("repeaterEnabled"),
             recordingEnabled = json.optBoolean("recordingEnabled"),
+            recording = json.optBoolean("recording"),
             listening = json.optBoolean("listening"),
             error = if (json.isNull("error")) null else json.optString("error"),
         )
