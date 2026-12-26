@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -166,12 +168,14 @@ private fun Dot(p: Palette, running: Boolean, failed: Boolean) {
 
 @Composable
 private fun StatusLight(p: Palette, title: String, value: String, color: Color, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(
+        modifier.semantics(mergeDescendants = true) { contentDescription = "$title: $value" },
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, color = p.text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Box(Modifier.size(8.dp).clip(CircleShape).background(color))
         }
-        Text(value, color = p.muted, fontSize = 11.sp)
     }
 }
 
