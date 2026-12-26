@@ -16,7 +16,7 @@ Everything in the web UI, in a phone layout:
 - Upload a PCM WAV marker (up to 10 MiB) or restore the bundled marker; view the host recording destination
 - Audio device and format selection, audio probe, open playback/recording settings on the host
 - Live console output with clear
-- Connection settings (address + bearer token)
+- Connection settings (IP address, port and bearer token)
 
 ## Background keep-alive
 
@@ -37,7 +37,7 @@ settings), and grant the notification permission on Android 13+.
 
 1. Run DeadParrot with web control bound to a reachable address and set `DEADPARROT_WEB_TOKEN`
    (see the web interface docs; the service refuses to bind remotely without a token).
-2. Enter the address of the remote server (e.g. `192.168.1.88:8765`) and token in *Service Connection*. Plain HTTP is allowed
+2. Enter the remote server's IP address (e.g. `192.168.1.88`), port (e.g. `8765`), and token in *Service Connection*. Plain HTTP is allowed
    because the service speaks HTTP on the local network — use a trusted network or VPN.
 
 The service validates marker WAV files; changes to marker audio apply when audio restarts. Recording

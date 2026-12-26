@@ -512,15 +512,27 @@ private fun ToolsPanel(p: Palette, state: UiState, online: Boolean) {
 
 @Composable
 private fun ConnectionPanel(p: Palette, state: UiState, serverUrl: String, token: String) {
-    var url by remember { mutableStateOf(serverUrl) }
+    val initialAddress = remember { ConnectionAddress.fromStored(serverUrl) }
+    var address by remember { mutableStateOf(initialAddress.address) }
+    var port by remember { mutableStateOf(initialAddress.port) }
     var tokenValue by remember { mutableStateOf(token) }
+    val combinedAddress = ConnectionAddress(address, port).combined()
     Panel(p, "Service Connection", "Address of the DeadParrot web control") {
         OutlinedTextField(
-            value = url, onValueChange = { url = it }, singleLine = true,
-            label = { Text("Address (e.g. 192.168.1.50:8765)") },
+            value = address, onValueChange = { address = it }, singleLine = true,
+            label = { Text("IP address (e.g. 192.168.1.50)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),
         )
+        OutlinedTextField(
+            value = port, onValueChange = { port = it }, singleLine = true,
+            label = { Text("Port (e.g. 8765)") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if ((address.isNotBlank() || port.isNotBlank()) && combinedAddress == null) {
+            Text("Enter a valid address and a port from 1 to 65535.", color = p.amber, fontSize = 12.sp)
+        }
         OutlinedTextField(
             value = tokenValue, onValueChange = { tokenValue = it }, singleLine = true,
             label = { Text("Bearer access token") },
@@ -532,7 +544,9 @@ private fun ConnectionPanel(p: Palette, state: UiState, serverUrl: String, token
             "The token is the service's DEADPARROT_WEB_TOKEN, required when it is bound to a network address.",
             color = p.muted, fontSize = 12.sp,
         )
-        SmallButton(p, "Apply", url.isNotBlank()) { Repository.saveConnection(url, tokenValue) }
+        SmallButton(p, "Apply", combinedAddress != null) {
+            if (combinedAddress != null) Repository.saveConnection(combinedAddress, tokenValue)
+        }
         if (state.connection == Connection.OFFLINE && state.connectionError != null) {
             Text(state.connectionError, color = p.amber, fontSize = 12.sp)
         }
