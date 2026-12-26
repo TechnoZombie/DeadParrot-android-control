@@ -59,7 +59,7 @@ The APK is written to `app/build/outputs/apk/debug/`. Create `local.properties` 
 | File | Purpose |
 |---|---|
 | `ApiClient.kt` | HTTP client for the web control API |
-| `LiveAudioStream.kt` | Decoder for the `DPAUD001` PCM stream |
+| `LiveAudioStream.kt` | Decoder for `DPAUD001` mono and `DPAUD002` mono/stereo PCM streams |
 | `Repository.kt` | Shared state and polling used by the UI and service |
 | `MonitorService.kt` | Foreground keep-alive service |
 | `RemoteAudioPlayer.kt` | Plays the live stream via `AudioTrack` |

@@ -47,22 +47,30 @@ class RemoteAudioPlayer(
         }
         var track: AudioTrack? = null
         var trackRate = 0
+        var trackChannels = 0
         try {
             withContext(Dispatchers.IO) {
                 api.readLiveAudioBody(call).use { response ->
                     val stream = response.body?.byteStream() ?: throw ApiException("Live audio unavailable")
                     onStatus("Waiting for detected audio…", false)
-                    LiveAudioStream.read(stream) { sampleRate, pcm ->
-                        if (track == null || trackRate != sampleRate) {
+                    LiveAudioStream.read(stream) { sampleRate, channels, pcm ->
+                        if (track == null || trackRate != sampleRate || trackChannels != channels) {
                             track?.release()
-                            track = createTrack(sampleRate).also {
+                            track = null
+                            track = createTrack(sampleRate, channels).also {
                                 it.setVolume(volume.value / 100f)
                                 it.play()
                             }
                             trackRate = sampleRate
+                            trackChannels = channels
                         }
                         track!!.setVolume(volume.value / 100f)
-                        track!!.write(pcm, 0, pcm.size)
+                        var offset = 0
+                        while (offset < pcm.size) {
+                            val written = track!!.write(pcm, offset, pcm.size - offset)
+                            if (written <= 0) throw ApiException("Audio playback failed ($written).")
+                            offset += written
+                        }
                         onStatus("Monitoring on host and remote.", false)
                     }
                 }
@@ -76,11 +84,13 @@ class RemoteAudioPlayer(
         }
     }
 
-    private fun createTrack(sampleRate: Int): AudioTrack {
+    private fun createTrack(sampleRate: Int, channels: Int): AudioTrack {
+        val channelMask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val minBuffer = AudioTrack.getMinBufferSize(
-            sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            sampleRate, channelMask, AudioFormat.ENCODING_PCM_16BIT,
         )
-        val buffer = maxOf(minBuffer, sampleRate) // about 0.5 s of 16-bit mono
+        if (minBuffer <= 0) throw ApiException("Unsupported audio format: $sampleRate Hz, $channels channels.")
+        val buffer = maxOf(minBuffer, sampleRate * channels) // about 0.5 s of 16-bit PCM
         return AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -92,7 +102,7 @@ class RemoteAudioPlayer(
                 AudioFormat.Builder()
                     .setSampleRate(sampleRate)
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setChannelMask(channelMask)
                     .build(),
             )
             .setBufferSizeInBytes(buffer)

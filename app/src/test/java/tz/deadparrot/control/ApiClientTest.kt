@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import okio.Buffer
 import java.io.ByteArrayInputStream
 
 class ApiClientTest {
@@ -52,6 +53,28 @@ class ApiClientTest {
         assertEquals("POST", request.method)
         assertEquals("/api/audio/live-monitor", request.path)
         assertEquals("enabled=true", request.body.readUtf8())
+    }
+
+    @Test
+    fun liveAudioReadsChunkedServerPackets() {
+        val packet = Buffer()
+            .writeUtf8("DPAUD002")
+            .writeIntLe(16000)
+            .writeIntLe(2)
+            .writeIntLe(4)
+            .write(byteArrayOf(1, 0, 2, 0))
+        server.enqueue(MockResponse().setChunkedBody(packet, 3))
+
+        val packets = mutableListOf<Triple<Int, Int, List<Byte>>>()
+        api.readLiveAudioBody(api.openLiveAudio()).use { response ->
+            LiveAudioStream.read(response.body!!.byteStream()) { rate, channels, pcm ->
+                packets += Triple(rate, channels, pcm.toList())
+            }
+        }
+        assertEquals(listOf(Triple(16000, 2, listOf<Byte>(1, 0, 2, 0))), packets)
+        val request = server.takeRequest()
+        assertEquals("/api/audio/live", request.path)
+        assertEquals("Bearer secret", request.getHeader("Authorization"))
     }
 
     @Test
