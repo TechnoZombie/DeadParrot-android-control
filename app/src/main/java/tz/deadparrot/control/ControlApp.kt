@@ -518,18 +518,22 @@ private fun ConnectionPanel(p: Palette, state: UiState, serverUrl: String, token
     var tokenValue by remember { mutableStateOf(token) }
     val combinedAddress = ConnectionAddress(address, port).combined()
     Panel(p, "Service Connection", "Address of the DeadParrot web control") {
-        OutlinedTextField(
-            value = address, onValueChange = { address = it }, singleLine = true,
-            label = { Text("IP address (e.g. 192.168.1.50)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = port, onValueChange = { port = it }, singleLine = true,
-            label = { Text("Port (e.g. 8765)") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = address, onValueChange = { address = it }, singleLine = true,
+                label = { Text("IP address") },
+                placeholder = { Text("192.168.1.50") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.weight(2f),
+            )
+            OutlinedTextField(
+                value = port, onValueChange = { port = it }, singleLine = true,
+                label = { Text("Port") },
+                placeholder = { Text("8765") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
         if ((address.isNotBlank() || port.isNotBlank()) && combinedAddress == null) {
             Text("Enter a valid address and a port from 1 to 65535.", color = p.amber, fontSize = 12.sp)
         }
