@@ -9,7 +9,7 @@ or the phone locked.**
 
 Everything in the web UI, in a phone layout:
 
-- START / STOP the repeater, live status (STOPPED / STARTING / RUNNING / STOPPING / FAILED)
+- START / STOP the repeater, live lifecycle status, and SERVICE / MONITOR / RECORDING status lights
 - MONITOR toggle, Host/Remote audio switch, host or remote volume, input level meter
 - **Remote audio**: plays the service's live monitor stream on the phone (`/api/audio/live`)
 - Operation modes and settings, including detection thresholds, recording limits, marker interval and preload

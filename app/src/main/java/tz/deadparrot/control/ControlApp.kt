@@ -124,7 +124,7 @@ fun ControlApp(
 
                 ConsolePanel(p, state)
             }
-            Footer(p, stateLabel, status)
+            Footer(p, stateLabel, status, online)
         }
         if (state.settingsOpen) SettingsDialog(p, state)
     }
@@ -162,6 +162,17 @@ private fun Dot(p: Palette, running: Boolean, failed: Boolean) {
         else -> p.muted
     }
     Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+}
+
+@Composable
+private fun StatusLight(p: Palette, title: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, color = p.text, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        }
+        Text(value, color = p.muted, fontSize = 11.sp)
+    }
 }
 
 @Composable
@@ -298,22 +309,32 @@ private fun RepeaterPanel(p: Palette, state: UiState, remoteAudio: Boolean, remo
         }
         Msg(p, state.messages["audio"])
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Dot(p, online && s.active && !s.failed, s.failed)
-            Column {
-                Text(
-                    "Status: ${if (online) s.state else "OFFLINE"}",
-                    color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                )
-                val description = when {
-                    !online -> state.connectionError ?: "Service unavailable"
-                    s.failed -> s.error ?: "Startup failed"
-                    s.repeaterEnabled -> "Repeater active"
-                    s.active -> "Monitoring"
-                    else -> "Repeater stopped"
-                }
-                Text(description, color = p.muted, fontSize = 12.sp)
-            }
+        val serviceStatus = when (state.connection) {
+            Connection.ONLINE -> "On" to p.green
+            Connection.CONNECTING -> "Connecting" to p.amber
+            Connection.IDLE, Connection.OFFLINE -> "Off" to p.red
+        }
+        val monitorOn = online && s.monitoring
+        val captureStatus = if (online) s.recordingStatus else "Off"
+        val captureColor = when (captureStatus) {
+            "Recording" -> p.green
+            "Idle" -> p.amber
+            else -> p.red
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(p.raised)
+                .border(1.dp, p.border, RoundedCornerShape(5.dp)).padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            StatusLight(p, "SERVICE", serviceStatus.first, serviceStatus.second, Modifier.weight(1f))
+            StatusLight(
+                p, "MONITOR", if (monitorOn) "On" else "Off", if (monitorOn) p.green else p.red,
+                Modifier.weight(1f),
+            )
+            StatusLight(p, "RECORDING", captureStatus, captureColor, Modifier.weight(1f))
+        }
+        if (online && s.failed) {
+            Text(s.error ?: "Startup failed", color = p.amber, fontSize = 12.sp)
         }
         val audioStatus = when {
             !online || !s.monitoring -> "Live monitoring is off."
@@ -535,13 +556,13 @@ private fun ConsolePanel(p: Palette, state: UiState) {
 }
 
 @Composable
-private fun Footer(p: Palette, stateLabel: String, s: Status) {
+private fun Footer(p: Palette, stateLabel: String, s: Status, online: Boolean) {
     Row(
         Modifier.fillMaxWidth().background(p.raised).padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Status: $stateLabel", color = p.muted, fontSize = 11.sp)
-        Text("Recording: ${if (s.recordingEnabled) "Active" else "Idle"}", color = p.muted, fontSize = 11.sp)
-        Text("Listener: ${if (s.listening) "Active" else "Idle"}", color = p.muted, fontSize = 11.sp)
+        Text("Recording: ${if (online) s.recordingStatus else "Off"}", color = p.muted, fontSize = 11.sp)
+        Text("Listener: ${if (!online) "Off" else if (s.listening) "Active" else "Idle"}", color = p.muted, fontSize = 11.sp)
     }
 }

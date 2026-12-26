@@ -33,11 +33,12 @@ class ApiClientTest {
         server.enqueue(
             json(
                 """{"state":"RUNNING","active":true,"liveMonitorEnabled":true,"hostMonitorVolume":40,
-                "repeaterEnabled":false,"recordingEnabled":false,"listening":true,"error":null}""",
+                "repeaterEnabled":false,"recordingEnabled":true,"recording":true,"listening":true,"error":null}""",
             ),
         )
         val status = api.status()
         assertTrue(status.monitoring)
+        assertEquals("Recording", status.recordingStatus)
         assertEquals(40, status.hostMonitorVolume)
         assertEquals(null, status.error)
         val request = server.takeRequest()
@@ -181,6 +182,19 @@ class ApiClientTest {
         assertTrue(monitorOnly.monitoring)
         assertFalse(monitorOnly.copy(liveMonitorEnabled = false).monitoring)
         assertFalse(monitorOnly.copy(active = false).monitoring)
+        assertFalse(monitorOnly.copy(state = "FAILED").monitoring)
+    }
+
+    @Test
+    fun recordingStatusDistinguishesOffIdleAndRecording() {
+        val enabled = ApiClient.parseStatus(org.json.JSONObject(
+            """{"state":"RUNNING","active":true,"recordingEnabled":true,"recording":false}""",
+        ))
+        assertEquals("Idle", enabled.recordingStatus)
+        assertEquals("Recording", enabled.copy(recording = true).recordingStatus)
+        assertEquals("Off", enabled.copy(recordingEnabled = false).recordingStatus)
+        assertEquals("Off", enabled.copy(active = false).recordingStatus)
+        assertEquals("Off", enabled.copy(state = "FAILED").recordingStatus)
     }
 
     @Test
