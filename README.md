@@ -1,5 +1,7 @@
 # DeadParrot Android Control
 
+[ NOTE: THIS REPO IS NO LONGER MAINTAINED. IT HAS BEEN INTEGRATED INTO DEADPARROT ]
+
 A native Android remote control for the [DeadParrot](https://github.com/TechnoZombie/DeadParrot) ham radio
 repeater service. It mirrors the service's browser control panel (`feature/web-interface` branch) and talks
 to the same HTTP API, plus it **stays alive while monitoring is active, even with the app in the background
